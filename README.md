@@ -13,9 +13,9 @@ La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i
 
 1. Su Telegram apri @BotFather, scrivi `/newbot` e conserva il token.
 2. Scrivi un messaggio qualsiasi al tuo nuovo bot, altrimenti non può risponderti.
-3. Ricava il tuo chat id (per esempio con @userinfobot).
+3. Il chat id è già in `.github/workflows/bozza.yml`.
 4. Nel repo: Settings > Secrets and variables > Actions, e aggiungi
-   `TELEGRAM_TOKEN` e `TELEGRAM_CHAT_ID`. Mai scriverli nei file.
+   `TELEGRAM_TOKEN`. Mai scriverlo nei file.
 5. Actions > Bozza della sera > Run workflow per provare.
 
 ## Aggiornare i contenuti
