@@ -178,7 +178,7 @@ def invia(testo):
     token = "".join(os.getenv("TELEGRAM_TOKEN", "").split()).strip("\"'")
     chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     if os.getenv("GITHUB_ACTIONS") and not token:
-        sys.exit("ERRORE: manca il Secret TELEGRAM_TOKEN (controlla il nome).")
+        esci("ERRORE: manca il Secret TELEGRAM_TOKEN (controlla il nome).")
     if not (token and chat):
         print(testo, "\n" + "-" * 40)
         return
@@ -190,7 +190,14 @@ def invia(testo):
                                    corpo, timeout=25).close()
         except Exception as err:
             # L'indirizzo contiene il token: non va mai scritto nel log.
-            sys.exit("ERRORE TELEGRAM: " + spiega(err))
+            esci("ERRORE TELEGRAM: " + spiega(err))
+
+
+def esci(messaggio):
+    """Chiude con errore; su GitHub lo mostra anche nella pagina della prova."""
+    if os.getenv("GITHUB_ACTIONS"):
+        print(f"::error::{messaggio}", flush=True)
+    sys.exit(messaggio)
 
 
 def spiega(err):
