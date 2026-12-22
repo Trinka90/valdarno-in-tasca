@@ -174,7 +174,11 @@ def promemoria(giorno, eventi, problemi, adesso):
 
 
 def invia(testo):
-    token, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    # Dal telefono si incollano facilmente spazi, a capo o virgolette.
+    token = "".join(os.getenv("TELEGRAM_TOKEN", "").split()).strip("\"'")
+    chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    if os.getenv("GITHUB_ACTIONS") and not token:
+        sys.exit("ERRORE: manca il Secret TELEGRAM_TOKEN (controlla il nome).")
     if not (token and chat):
         print(testo, "\n" + "-" * 40)
         return
@@ -185,9 +189,18 @@ def invia(testo):
             urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage",
                                    corpo, timeout=25).close()
         except Exception as err:
-            # L'indirizzo contiene il token: nel log va solo il tipo di errore.
-            sys.exit(f"Invio Telegram non riuscito: {type(err).__name__} "
-                     f"{getattr(err, 'code', '')}")
+            # L'indirizzo contiene il token: non va mai scritto nel log.
+            sys.exit("ERRORE TELEGRAM: " + spiega(err))
+
+
+def spiega(err):
+    codice = getattr(err, "code", None)
+    if codice in (401, 404):
+        return f"{codice}, token sbagliato o revocato. Reinserisci il Secret TELEGRAM_TOKEN."
+    if codice in (400, 403):
+        return (f"{codice}, il bot non può scriverti. Apri il bot, premi Avvia e "
+                "controlla il chat id.")
+    return f"{type(err).__name__} {codice or ''}".strip()
 
 
 def main():
