@@ -1,0 +1,216 @@
+#!/usr/bin/env python3
+"""Valdarno in Tasca: prepara la bozza della sera e la manda su Telegram.
+
+Nessuna libreria da installare. Senza le variabili TELEGRAM_TOKEN e
+TELEGRAM_CHAT_ID stampa tutto a schermo.
+
+  python valdarno_in_tasca.py                    bozza per domani
+  python valdarno_in_tasca.py --data 2026-12-24  bozza per un giorno preciso
+  python valdarno_in_tasca.py --weekend          forza anche "Che si fa?"
+"""
+import argparse
+import csv
+import gzip
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+from datetime import date, datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+QUI = Path(__file__).resolve().parent
+ROMA = ZoneInfo("Europe/Rome")
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
+MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
+        "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+
+METEO_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
+    "latitude": 43.523, "longitude": 11.569,
+    "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+    "timezone": "Europe/Rome", "forecast_days": 7})
+
+# Servono solo ad avvisare te: mai copiare gli articoli nel canale.
+FEED = {
+    "ValdarnoPost": "https://valdarnopost.it/feed/",
+    "Valdarno24": "https://valdarno24.it/feed/",
+    "Pro Loco San Giovanni": "https://news.prolocosangiovannivaldarno.it/feed/",
+}
+PAROLE = ["sciopero", "treni", "ferrovi", "a1", "autostrada", "strada", "viabilità",
+          "chius", "ztl", "allerta", "acqua", "corrente", "scuol", "farmaci",
+          "medic", "event", "concert", "spettacol", "mercat", "fiera", "festa",
+          "sagra", "teatro", "cinema", "befana", "capodanno", "settimana dal"]
+
+
+def data_it(g):
+    return f"{GIORNI[g.weekday()]} {g.day} {MESI[g.month - 1]}"
+
+
+def scarica(url):
+    req = urllib.request.Request(url, headers={"User-Agent": "ValdarnoInTasca/1.0",
+                                               "Accept-Encoding": "gzip"})
+    for tentativo in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=25) as r:
+                dati = r.read()
+            break
+        except urllib.error.HTTPError as err:
+            # 429 = troppe richieste dallo stesso indirizzo: aspetta e riprova.
+            if err.code != 429 or tentativo == 3:
+                raise
+            time.sleep(10 * (tentativo + 1))
+    return gzip.decompress(dati) if dati[:2] == b"\x1f\x8b" else dati
+
+
+def cielo(codice):
+    for limite, testo in ((0, "☀️ sereno"), (2, "🌤️ poco nuvoloso"), (3, "☁️ nuvoloso"),
+                          (48, "🌫️ nebbia"), (57, "🌦️ pioviggine"), (67, "🌧️ pioggia"),
+                          (77, "❄️ neve"), (82, "🌧️ rovesci"), (86, "❄️ neve"),
+                          (99, "⛈️ temporali")):
+        if codice <= limite:
+            return testo
+    return "meteo variabile"
+
+
+def riga_meteo(giorno, grezzo):
+    d = json.loads(grezzo)["daily"]
+    i = d["time"].index(giorno.isoformat())
+    return (f"{cielo(d['weather_code'][i])}, {round(d['temperature_2m_min'][i])}°/"
+            f"{round(d['temperature_2m_max'][i])}°, pioggia "
+            f"{d['precipitation_probability_max'][i]}% (Montevarchi)")
+
+
+def leggi_csv(nome):
+    with open(QUI / nome, encoding="utf-8-sig", newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def eventi_tra(eventi, dal, al):
+    trovati = [e for e in eventi if dal <= date.fromisoformat(e["data"]) <= al]
+    return sorted(trovati, key=lambda e: (e["data"], e["ora"] or "99"))
+
+
+def riga_evento(e):
+    ora = f", ore {e['ora']}" if e["ora"] else ""
+    return f"{e['emoji'] or '📍'} {e['titolo']}{ora}, {e['luogo']}"
+
+
+def bozza_sera(giorno, eventi, avvisi, meteo):
+    righe = [f"*DOMANI IN VALDARNO* · {data_it(giorno)}", ""]
+    if meteo:
+        righe.append(meteo)
+    for a in avvisi:
+        if date.fromisoformat(a["dal"]) <= giorno <= date.fromisoformat(a["al"]):
+            righe.append(f"⚠️ {a['testo']}")
+    oggi = eventi_tra(eventi, giorno, giorno)
+    righe += [riga_evento(e) for e in oggi[:3]]
+    if not oggi:
+        prossimi = eventi_tra(eventi, giorno, giorno + timedelta(days=7))
+        if prossimi:
+            p = prossimi[0]
+            righe.append(f"{riga_evento(p)} ({data_it(date.fromisoformat(p['data']))})")
+    righe.append("💊 Farmacie di turno: https://www.farmaciediturno.org")
+    return "\n".join(righe)
+
+
+def bozza_weekend(giovedi, eventi):
+    lista = eventi_tra(eventi, giovedi, giovedi + timedelta(days=3))
+    if not lista:
+        return None
+    righe, ultimo = ["*CHE SI FA IN VALDARNO?*"], None
+    for e in lista:
+        if e["data"] != ultimo:
+            ultimo = e["data"]
+            righe += ["", f"*{data_it(date.fromisoformat(ultimo)).capitalize()}*"]
+        righe.append(riga_evento(e))
+    righe += ["", "Controlla sempre gli orari con gli organizzatori.",
+              "📲 Ti è utile? Giralo a un amico."]
+    return "\n".join(righe)
+
+
+def notizie(grezzo, adesso):
+    """Titoli delle ultime 24 ore che contengono una delle PAROLE."""
+    trovate = []
+    for item in ET.fromstring(grezzo).iter("item"):
+        titolo = (item.findtext("title") or "").strip()
+        quando = item.findtext("pubDate")
+        if not titolo or not quando:
+            continue
+        pubblicato = parsedate_to_datetime(quando)
+        if pubblicato.tzinfo is None:
+            pubblicato = pubblicato.replace(tzinfo=timezone.utc)
+        if adesso - pubblicato > timedelta(hours=24):
+            continue
+        # Le parole corte (a1, ztl) valgono solo intere, le altre anche come radice.
+        parole = "".join(c if c.isalnum() else " " for c in titolo.lower())
+        if any((p in parole.split()) if len(p) <= 3 else (p in parole) for p in PAROLE):
+            trovate.append(f"• {titolo}\n  {(item.findtext('link') or '').strip()}")
+    return trovate
+
+
+def promemoria(giorno, eventi, problemi, adesso):
+    righe = ["DA CONTROLLARE (solo per te)", ""]
+    for e in eventi_tra(eventi, giorno, giorno + timedelta(days=4)):
+        if not e["ora"]:
+            righe.append(f"• Manca l'orario: {e['titolo']} ({e['data']}) {e['fonte']}")
+    for nome, url in FEED.items():
+        try:
+            trovate = notizie(scarica(url), adesso)
+        except Exception as err:  # una fonte rotta non deve fermare le altre
+            problemi.append(f"{nome}: {err}")
+            continue
+        if trovate:
+            righe += ["", nome] + trovate[:8]
+    if problemi:
+        righe += ["", "FONTI NON LETTE"] + [f"• {p}" for p in problemi]
+    if len(righe) == 2:
+        righe.append("Niente da segnalare.")
+    return "\n".join(righe)
+
+
+def invia(testo):
+    token, chat = os.getenv("TELEGRAM_TOKEN"), os.getenv("TELEGRAM_CHAT_ID")
+    if not (token and chat):
+        print(testo, "\n" + "-" * 40)
+        return
+    for i in range(0, len(testo), 4000):
+        corpo = urllib.parse.urlencode({"chat_id": chat, "text": testo[i:i + 4000],
+                                        "disable_web_page_preview": "true"}).encode()
+        try:
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage",
+                                   corpo, timeout=25).close()
+        except Exception as err:
+            # L'indirizzo contiene il token: nel log va solo il tipo di errore.
+            sys.exit(f"Invio Telegram non riuscito: {type(err).__name__} "
+                     f"{getattr(err, 'code', '')}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", type=date.fromisoformat)
+    ap.add_argument("--weekend", action="store_true")
+    arg = ap.parse_args()
+    adesso = datetime.now(ROMA)
+    giorno = arg.data or adesso.date() + timedelta(days=1)
+    eventi, avvisi, problemi = leggi_csv("eventi.csv"), leggi_csv("avvisi.csv"), []
+    try:
+        meteo = riga_meteo(giorno, scarica(METEO_URL))
+    except Exception as err:
+        meteo = None
+        problemi.append(f"Meteo: {err}")
+    invia(bozza_sera(giorno, eventi, avvisi, meteo))
+    if arg.weekend or giorno.weekday() == 3:
+        giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
+        testo = bozza_weekend(giovedi, eventi)
+        if testo:
+            invia(testo)
+    invia(promemoria(giorno, eventi, problemi, adesso))
+
+
+if __name__ == "__main__":
+    main()
