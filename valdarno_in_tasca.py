@@ -26,6 +26,8 @@ from zoneinfo import ZoneInfo
 
 QUI = Path(__file__).resolve().parent
 ROMA = ZoneInfo("Europe/Rome")
+CANALE = "https://whatsapp.com/channel/0029VbF2y1PBPzjQEDLj5f3y"
+FIRMA = f"👉 Segui il canale: {CANALE}\n_Un progetto di ValdarnoPCHelp_"
 GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
         "agosto", "settembre", "ottobre", "novembre", "dicembre"]
@@ -155,7 +157,7 @@ def bozza_sera(giorno, eventi, avvisi, farmacie, meteo):
             righe = [f"{riga_evento(e)}\n{data_it(date.fromisoformat(e['data']))}"
                      for e in prossimi]
             parti.append(blocco("📅 PROSSIMAMENTE", righe, [e["fonte"] for e in prossimi]))
-    parti.append("_Un progetto di ValdarnoPCHelp_")
+    parti.append(FIRMA)
     return "\n\n".join(parti)
 
 
@@ -170,7 +172,23 @@ def bozza_weekend(giovedi, eventi):
                             ["\n\n".join(map(riga_evento, del_giorno)), ""],
                             [e["fonte"] for e in del_giorno]))
     parti.append("Controlla gli orari con gli organizzatori.\n"
-                 "📲 Ti è utile? Giralo a un amico.\n\n_Un progetto di ValdarnoPCHelp_")
+                 "📲 Ti è utile? Giralo a un amico.\n\n" + FIRMA)
+    return "\n\n".join(parti)
+
+
+def bozza_fuoriporta(giovedi, gite):
+    domenica = giovedi + timedelta(days=3)
+    lista = [g for g in gite if date.fromisoformat(g["dal"]) <= domenica
+             and date.fromisoformat(g["al"]) >= giovedi]
+    if not lista:
+        return None
+    parti = ["🚗 *FUORI PORTA*\nIdee per il weekend vicino al Valdarno"]
+    for area in dict.fromkeys(g["area"] for g in lista):
+        voci = [g for g in lista if g["area"] == area]
+        righe = [f"{g['emoji']} *{g['titolo']}*\n{g['quando']} · {g['luogo']}" for g in voci]
+        parti.append(blocco("📍 " + area.upper(), ["\n\n".join(righe), ""],
+                            [g["fonte"] for g in voci]))
+    parti.append("Controlla gli orari con gli organizzatori.\n\n" + FIRMA)
     return "\n\n".join(parti)
 
 
@@ -278,9 +296,10 @@ def main():
     invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo))
     if arg.weekend or giorno.weekday() == 3:
         giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
-        testo = bozza_weekend(giovedi, eventi)
-        if testo:
-            invia(testo)
+        for testo in (bozza_weekend(giovedi, eventi),
+                      bozza_fuoriporta(giovedi, leggi_csv("fuoriporta.csv"))):
+            if testo:
+                invia(testo)
     invia(promemoria(giorno, eventi, farmacie, problemi, adesso))
 
 
