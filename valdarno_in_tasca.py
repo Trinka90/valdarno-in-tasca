@@ -32,6 +32,10 @@ GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato",
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
         "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 
+METEO_WEEKEND_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
+    "latitude": 43.52, "longitude": 11.57, "timezone": "Europe/Rome",
+    "past_days": 5, "forecast_days": 7,
+    "daily": "precipitation_sum,temperature_2m_max,wind_gusts_10m_max"})
 METEO_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
     "latitude": 43.523, "longitude": 11.569,
     "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
@@ -189,20 +193,30 @@ def bozza_weekend(giovedi, eventi):
     return "\n\n".join(parti)
 
 
-def bozza_idee(venerdi, idee):
-    for i in idee:
-        if i["venerdi"] == venerdi.isoformat():
-            return "\n\n".join([
-                "💡 *IDEE PER IL WEEKEND*",
-                f"🥾 *DA SCOPRIRE*\n*{i['luogo']}*\n📍 {i['dove']}\n{i['perche']}\n"
-                f"ℹ️ {i['consiglio']}\n_Fonte: {i['fonte_luogo']}_ {i['link_luogo']}",
-                f"🍝 *A TAVOLA*\n*{i['ristorante']}*, {i['cucina']}\n📍 {i['indirizzo']}\n"
-                f"💶 Prezzo medio indicativo {i['prezzo']} €\n"
-                f"_Fonte: TheFork_ {i['link_ristorante']}",
-                "Prenota e controlla orari ed eventuali sconti prima di andare.\n"
-                "_Suggerimento non a pagamento._",
-                FIRMA])
-    return None
+def tempo_da_passeggiata(venerdi, grezzo):
+    """Sabato e domenica asciutti e miti, e terreno non bagnato dai giorni prima."""
+    d = json.loads(grezzo)["daily"]
+    i = d["time"].index((venerdi + timedelta(days=1)).isoformat())
+    pioggia = d["precipitation_sum"][max(0, i - 4):i + 2]
+    massime, raffiche = d["temperature_2m_max"][i:i + 2], d["wind_gusts_10m_max"][i:i + 2]
+    if len(massime) < 2 or None in pioggia + massime + raffiche:
+        return False
+    return (sum(pioggia) <= 2 and 9 <= min(massime) and max(massime) <= 31
+            and max(raffiche) <= 45)
+
+
+def bozza_idee(venerdi, idee, bel_tempo):
+    """Un solo luogo: all'aperto se il tempo lo permette, altrimenti al chiuso."""
+    settimana = {i["tipo"]: i for i in idee if i["venerdi"] == venerdi.isoformat()}
+    i = (settimana.get("aperto") if bel_tempo else None) or settimana.get("chiuso")
+    if not i:
+        return None
+    perche = ("🌤️ Il weekend si annuncia asciutto: si può stare fuori."
+              if i["tipo"] == "aperto" else "🏛️ Al coperto, va bene con qualsiasi tempo.")
+    return "\n\n".join([
+        "💡 *UN'IDEA PER IL WEEKEND*", perche,
+        f"*{i['luogo']}*\n📍 {i['dove']}\n{i['perche']}\nℹ️ {i['consiglio']}",
+        f"_Fonte: {i['fonte']}_ {i['link']}", FIRMA])
 
 
 def bozza_fuoriporta(giovedi, gite):
@@ -360,12 +374,17 @@ def main():
                       bozza_fuoriporta(giovedi, leggi_csv("fuoriporta.csv"))):
             if testo:
                 invia(testo)
-    if giorno.weekday() == 4:
-        testo = bozza_idee(giorno, leggi_csv("idee.csv"))
+    if giorno.weekday() == 4 and giorno >= date(2027, 1, 8):
+        try:
+            bel_tempo = tempo_da_passeggiata(giorno, scarica(METEO_WEEKEND_URL))
+        except Exception as err:
+            bel_tempo = False
+            problemi.append(f"Meteo del weekend: {err}. Ho scelto un'idea al chiuso")
+        testo = bozza_idee(giorno, leggi_csv("idee.csv"), bel_tempo)
         if testo:
             invia(testo)
-        elif giorno >= date(2027, 1, 1):
-            problemi.append("Idee per il weekend: manca la riga di questo venerdì in idee.csv")
+        else:
+            problemi.append("Idea per il weekend: manca un luogo adatto in idee.csv")
     invia(promemoria(giorno, eventi, farmacie, tutte, problemi))
 
 
