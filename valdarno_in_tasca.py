@@ -189,6 +189,22 @@ def bozza_weekend(giovedi, eventi):
     return "\n\n".join(parti)
 
 
+def bozza_idee(venerdi, idee):
+    for i in idee:
+        if i["venerdi"] == venerdi.isoformat():
+            return "\n\n".join([
+                "💡 *IDEE PER IL WEEKEND*",
+                f"🥾 *DA SCOPRIRE*\n*{i['luogo']}*\n📍 {i['dove']}\n{i['perche']}\n"
+                f"ℹ️ {i['consiglio']}\n_Fonte: {i['fonte_luogo']}_ {i['link_luogo']}",
+                f"🍝 *A TAVOLA*\n*{i['ristorante']}*, {i['cucina']}\n📍 {i['indirizzo']}\n"
+                f"💶 Prezzo medio indicativo {i['prezzo']} €\n"
+                f"_Fonte: TheFork_ {i['link_ristorante']}",
+                "Prenota e controlla orari ed eventuali sconti prima di andare.\n"
+                "_Suggerimento non a pagamento._",
+                FIRMA])
+    return None
+
+
 def bozza_fuoriporta(giovedi, gite):
     domenica = giovedi + timedelta(days=3)
     lista = [g for g in gite if date.fromisoformat(g["dal"]) <= domenica
@@ -276,7 +292,7 @@ def promemoria(giorno, eventi, farmacie, tutte, problemi):
         if trovate:
             righe += ["", nome] + trovate[:8]
     if problemi:
-        righe += ["", "FONTI NON LETTE"] + [f"• {p}" for p in problemi]
+        righe += ["", "DA SISTEMARE"] + [f"• {p}" for p in problemi]
     if len(righe) == 2:
         righe.append("Niente da segnalare.")
     return "\n".join(righe)
@@ -344,6 +360,12 @@ def main():
                       bozza_fuoriporta(giovedi, leggi_csv("fuoriporta.csv"))):
             if testo:
                 invia(testo)
+    if giorno.weekday() == 4:
+        testo = bozza_idee(giorno, leggi_csv("idee.csv"))
+        if testo:
+            invia(testo)
+        elif giorno >= date(2027, 1, 1):
+            problemi.append("Idee per il weekend: manca la riga di questo venerdì in idee.csv")
     invia(promemoria(giorno, eventi, farmacie, tutte, problemi))
 
 
