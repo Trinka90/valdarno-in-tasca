@@ -219,6 +219,15 @@ def bozza_idee(venerdi, idee, bel_tempo):
         f"_Fonte: {i['fonte']}_ {i['link']}", FIRMA])
 
 
+def bozza_sondaggio(giorno, sondaggi):
+    for s in sondaggi:
+        if s["giorno"] == giorno.isoformat():
+            opzioni = "\n".join(f"- {o}" for o in s["opzioni"].split("|"))
+            return (f"📊 *SONDAGGIO DA CREARE NEL CANALE*\n\nDomanda:\n{s['domanda']}\n\n"
+                    f"Risposte:\n{opzioni}\n\n_Per te, da non pubblicare: {s['dopo']}_")
+    return None
+
+
 def bozza_fuoriporta(giovedi, gite):
     domenica = giovedi + timedelta(days=3)
     lista = [g for g in gite if date.fromisoformat(g["dal"]) <= domenica
@@ -385,6 +394,9 @@ def main():
             invia(testo)
         else:
             problemi.append("Idea per il weekend: manca un luogo adatto in idee.csv")
+    sondaggio = bozza_sondaggio(giorno, leggi_csv("sondaggi.csv"))
+    if sondaggio:
+        invia(sondaggio)
     invia(promemoria(giorno, eventi, farmacie, tutte, problemi))
 
 

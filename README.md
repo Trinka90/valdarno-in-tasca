@@ -23,6 +23,7 @@ La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i
 - `eventi.csv`: una riga per evento. Data `AAAA-MM-GG`, ora `HH:MM` oppure vuota.
   Se un campo contiene una virgola, mettilo tra virgolette.
 - `idee.csv`: per ogni venerdì un luogo `chiuso` e uno `aperto`. Il giovedì sera lo script guarda le previsioni e ne propone uno: quello all'aperto solo se il weekend è asciutto e mite e non ha piovuto nei giorni prima.
+- `sondaggi.csv`: domanda e risposte (separate da `|`). Arriva la sera prima del `giorno` indicato, da creare a mano nel canale.
 - `fuoriporta.csv`: idee fuori dal Valdarno, dal giorno `dal` al giorno `al`. Esce il mercoledì sera.
 - `farmacie.csv`: turni dai calendari ufficiali. Se la colonna `verificare` è piena, il turno
   non esce nel canale e compare solo in "Da controllare". Quando il calendario sta per finire arriva un avviso.
