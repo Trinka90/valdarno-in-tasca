@@ -43,6 +43,7 @@ Date `AAAA-MM-GG`. Se un campo contiene una virgola, mettilo tra virgolette.
 
 ## Regole
 
+- Il canale parla con il "noi" (è di ValdarnoPCHelp) e dà del tu a chi legge.
 - Ogni riga ha una fonte. Se un dato non è confermato, non esce.
 - Dei giornali escono solo titolo, testata e link: mai il testo degli articoli.
   Le liste `UTILI` ed `ESCLUSE` nello script decidono quali notizie passano.
