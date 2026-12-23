@@ -22,6 +22,8 @@ La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i
 
 - `eventi.csv`: una riga per evento. Data `AAAA-MM-GG`, ora `HH:MM` oppure vuota.
   Se un campo contiene una virgola, mettilo tra virgolette.
+- `farmacie.csv`: turni dai calendari ufficiali. Se la colonna `verificare` è piena, il turno
+  non esce nel canale e compare solo in "Da controllare". Quando il calendario sta per finire arriva un avviso.
 - `avvisi.csv`: scioperi, strade chiuse, scadenze. Compaiono dal giorno `dal` al giorno `al`.
 
 ## Regole

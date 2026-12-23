@@ -32,7 +32,8 @@ MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
 
 METEO_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
     "latitude": 43.523, "longitude": 11.569,
-    "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+    "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
+             "precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset",
     "timezone": "Europe/Rome", "forecast_days": 7})
 
 # Servono solo ad avvisare te: mai copiare gli articoli nel canale.
@@ -77,12 +78,23 @@ def cielo(codice):
     return "meteo variabile"
 
 
-def riga_meteo(giorno, grezzo):
+def blocco_meteo(giorno, grezzo):
     d = json.loads(grezzo)["daily"]
     i = d["time"].index(giorno.isoformat())
-    return (f"{cielo(d['weather_code'][i])}, {round(d['temperature_2m_min'][i])}°/"
-            f"{round(d['temperature_2m_max'][i])}°, pioggia "
-            f"{d['precipitation_probability_max'][i]}% (Montevarchi)")
+    minima, massima = d["temperature_2m_min"][i], d["temperature_2m_max"][i]
+    righe = [f"{cielo(d['weather_code'][i])}, da {round(minima)}° a {round(massima)}°",
+             f"☔ Pioggia {d['precipitation_probability_max'][i]}% · "
+             f"💨 Raffiche {round(d['wind_gusts_10m_max'][i])} km/h",
+             f"🌅 Alba {d['sunrise'][i][-5:]} · 🌇 Tramonto {d['sunset'][i][-5:]}"]
+    if minima <= 1:
+        righe.append("❄️ Possibile ghiaccio al mattino")
+    return blocco("🌡️ METEO", righe, ["Open-Meteo, previsione per Montevarchi"])
+
+
+def blocco(titolo, righe, fonti):
+    elenco = ", ".join(dict.fromkeys(f for f in fonti if f))
+    coda = [f"_Fonte: {elenco}_"] if elenco else []
+    return "\n".join([f"*{titolo}*", *righe, *coda])
 
 
 def leggi_csv(nome):
@@ -96,41 +108,70 @@ def eventi_tra(eventi, dal, al):
 
 
 def riga_evento(e):
-    ora = f", ore {e['ora']}" if e["ora"] else ""
-    return f"{e['emoji'] or '📍'} {e['titolo']}{ora}, {e['luogo']}"
+    ora = e["ora"]
+    if ora[:1].isdigit():
+        ora = "ore " + ora
+    return f"{e['emoji'] or '📍'} *{e['titolo']}*\n{ora or 'orario da confermare'} · {e['luogo']}"
 
 
-def bozza_sera(giorno, eventi, avvisi, meteo):
-    righe = [f"*DOMANI IN VALDARNO* · {data_it(giorno)}", ""]
+def in_corso(righe, giorno):
+    return [r for r in righe
+            if date.fromisoformat(r["dal"]) <= giorno <= date.fromisoformat(r["al"])]
+
+
+def blocco_farmacie(giorno, farmacie):
+    # I turni ancora da verificare vanno solo nel promemoria, mai nel canale.
+    turni = [f for f in in_corso(farmacie, giorno) if not f["verificare"]]
+    if not turni:
+        return blocco("💊 FARMACIE DI TURNO", ["https://www.farmaciediturno.org"], [])
+    righe, zona = [], None
+    for f in turni:
+        if f["zona"] != zona:
+            zona = f["zona"]
+            righe.append(f"📍 {zona}")
+        servizio = f"{f['servizio']}: " if f["servizio"] else ""
+        righe.append(f"- {servizio}{f['farmacia']}")
+    righe.append("Altre zone: https://www.farmaciediturno.org")
+    righe.append("Telefona prima di andare.")
+    return blocco("💊 FARMACIE DI TURNO", righe, [f["fonte"] for f in turni])
+
+
+def bozza_sera(giorno, eventi, avvisi, farmacie, meteo):
+    parti = [f"📲 *VALDARNO IN TASCA*\nDomani, {data_it(giorno)}"]
+    attivi = in_corso(avvisi, giorno)
+    if attivi:
+        parti.append(blocco("⚠️ DA SAPERE", [f"- {a['testo']}" for a in attivi],
+                            [a["fonte"] for a in attivi]))
     if meteo:
-        righe.append(meteo)
-    for a in avvisi:
-        if date.fromisoformat(a["dal"]) <= giorno <= date.fromisoformat(a["al"]):
-            righe.append(f"⚠️ {a['testo']}")
-    oggi = eventi_tra(eventi, giorno, giorno)
-    righe += [riga_evento(e) for e in oggi[:3]]
-    if not oggi:
-        prossimi = eventi_tra(eventi, giorno, giorno + timedelta(days=7))
+        parti.append(meteo)
+    parti.append(blocco_farmacie(giorno, farmacie))
+    trovati = eventi_tra(eventi, giorno, giorno)
+    if trovati:
+        parti.append(blocco("📅 COSA FARE", ["\n\n".join(map(riga_evento, trovati)), ""],
+                            [e["fonte"] for e in trovati]))
+    else:
+        prossimi = eventi_tra(eventi, giorno, giorno + timedelta(days=7))[:2]
         if prossimi:
-            p = prossimi[0]
-            righe.append(f"{riga_evento(p)} ({data_it(date.fromisoformat(p['data']))})")
-    righe.append("💊 Farmacie di turno: https://www.farmaciediturno.org")
-    return "\n".join(righe)
+            righe = [f"{riga_evento(e)}\n{data_it(date.fromisoformat(e['data']))}"
+                     for e in prossimi]
+            parti.append(blocco("📅 PROSSIMAMENTE", righe, [e["fonte"] for e in prossimi]))
+    parti.append("_Un progetto di ValdarnoPCHelp_")
+    return "\n\n".join(parti)
 
 
 def bozza_weekend(giovedi, eventi):
     lista = eventi_tra(eventi, giovedi, giovedi + timedelta(days=3))
     if not lista:
         return None
-    righe, ultimo = ["*CHE SI FA IN VALDARNO?*"], None
-    for e in lista:
-        if e["data"] != ultimo:
-            ultimo = e["data"]
-            righe += ["", f"*{data_it(date.fromisoformat(ultimo)).capitalize()}*"]
-        righe.append(riga_evento(e))
-    righe += ["", "Controlla sempre gli orari con gli organizzatori.",
-              "📲 Ti è utile? Giralo a un amico."]
-    return "\n".join(righe)
+    parti = ["🎉 *CHE SI FA IN VALDARNO?*\nDa giovedì a domenica"]
+    for giorno in dict.fromkeys(e["data"] for e in lista):
+        del_giorno = [e for e in lista if e["data"] == giorno]
+        parti.append(blocco("🗓️ " + data_it(date.fromisoformat(giorno)).upper(),
+                            ["\n\n".join(map(riga_evento, del_giorno)), ""],
+                            [e["fonte"] for e in del_giorno]))
+    parti.append("Controlla gli orari con gli organizzatori.\n"
+                 "📲 Ti è utile? Giralo a un amico.\n\n_Un progetto di ValdarnoPCHelp_")
+    return "\n\n".join(parti)
 
 
 def notizie(grezzo, adesso):
@@ -153,11 +194,18 @@ def notizie(grezzo, adesso):
     return trovate
 
 
-def promemoria(giorno, eventi, problemi, adesso):
+def promemoria(giorno, eventi, farmacie, problemi, adesso):
     righe = ["DA CONTROLLARE (solo per te)", ""]
     for e in eventi_tra(eventi, giorno, giorno + timedelta(days=4)):
         if not e["ora"]:
-            righe.append(f"• Manca l'orario: {e['titolo']} ({e['data']}) {e['fonte']}")
+            righe.append(f"• Manca l'orario: {e['titolo']} ({e['data']}) {e['link']}")
+    for f in in_corso(farmacie, giorno):
+        if f["verificare"]:
+            righe.append(f"• Farmacia {f['zona']}: {f['verificare']} {f['link']}")
+    for zona in dict.fromkeys(f["zona"] for f in farmacie):
+        fine = max(f["al"] for f in farmacie if f["zona"] == zona)
+        if date.fromisoformat(fine) < giorno + timedelta(days=7):
+            righe.append(f"• Turni farmacie {zona}: il calendario finisce il {fine}, va aggiornato")
     for nome, url in FEED.items():
         try:
             trovate = notizie(scarica(url), adesso)
@@ -220,19 +268,20 @@ def main():
     arg = ap.parse_args()
     adesso = datetime.now(ROMA)
     giorno = arg.data or adesso.date() + timedelta(days=1)
-    eventi, avvisi, problemi = leggi_csv("eventi.csv"), leggi_csv("avvisi.csv"), []
+    eventi, avvisi = leggi_csv("eventi.csv"), leggi_csv("avvisi.csv")
+    farmacie, problemi = leggi_csv("farmacie.csv"), []
     try:
-        meteo = riga_meteo(giorno, scarica(METEO_URL))
+        meteo = blocco_meteo(giorno, scarica(METEO_URL))
     except Exception as err:
         meteo = None
         problemi.append(f"Meteo: {err}")
-    invia(bozza_sera(giorno, eventi, avvisi, meteo))
+    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo))
     if arg.weekend or giorno.weekday() == 3:
         giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
         testo = bozza_weekend(giovedi, eventi)
         if testo:
             invia(testo)
-    invia(promemoria(giorno, eventi, problemi, adesso))
+    invia(promemoria(giorno, eventi, farmacie, problemi, adesso))
 
 
 if __name__ == "__main__":

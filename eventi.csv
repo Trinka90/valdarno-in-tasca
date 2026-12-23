@@ -1,18 +1,24 @@
-data,ora,emoji,titolo,luogo,fonte
-2026-12-23,17:00,📖,Aspettando Natale: fiabe e laboratorio,"Palomar, San Giovanni",https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
-2026-12-23,21:00,🎻,Concerto di Natale dell'Orchestra della Toscana,"Teatro Garibaldi, Figline",https://www.teatrogaribaldi.org/
-2026-12-24,15:00,🚁,Babbo Natale in elicottero,"Badia di Soffena, Castelfranco di Sopra",https://valdarno24.it/eventi/babbo-natale-atterra-in-elicottero-alla-badia-di-soffena/
-2026-12-24,16:00,🛷,Slitta di Babbo Natale,"Corso Italia, San Giovanni",https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
-2026-12-26,17:00,⭐,Presepe vivente,"Tosi, Reggello",https://valdarnooggi.it/reggello-a-tosi-torna-il-presepe-vivente-fatto-dai-cittadini/
-2026-12-26,,⭐,Presepe vivente,"zona Pieve, Piandiscò",https://valdarnopost.it/edizioni-locali/castelfranco-piandisco-tante-le-iniziative-per-festeggiare-il-natale-appuntamenti-per-grandi-e-piccoli/
-2026-12-26,17:30,🎶,Concerto di Santo Stefano,"Pieve di San Giovanni Battista, San Giovanni",https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
-2026-12-27,,🛍️,Fiera d'Inverno,Montevarchi,https://confcommercio.ar.it/articoli/confcommercio-valdarno/23923-montevarchi-accende-la-magia-delle-feste-con-varchi-di-natale
-2026-12-27,,🌰,Fiera mercato Valdarnissima (tutto il giorno),"Corso Italia, San Giovanni",https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
-2026-12-27,17:00,⭐,Presepe vivente,"Tosi, Reggello",https://valdarnooggi.it/reggello-a-tosi-torna-il-presepe-vivente-fatto-dai-cittadini/
-2026-12-31,22:30,🥂,Capodanno in piazza con Radio Mitology,"piazza Varchi, Montevarchi",https://confcommercio.ar.it/articoli/confcommercio-valdarno/23923-montevarchi-accende-la-magia-delle-feste-con-varchi-di-natale
-2026-12-31,22:30,🥂,Capodanno in piazza: tributi a 883 e Ligabue,"piazza Cavour, San Giovanni",https://www.valdarnoinforma.it/capodanno-san-giovanni-saluta-il-2026-con-una-grande-festa-di-musica/
-2027-01-01,10:30,🏃,Capodanno di Corsa,"piazza Cavour, San Giovanni",https://www.arezzonotizie.it/eventi/natale-san-giovanni-valdarno-eventi-dicembre-gennaio.html
-2027-01-05,21:00,🤖,Fantascienza. Il robot e la luce,"Teatro Garibaldi, Figline",https://www.teatrogaribaldi.org/
-2027-01-16,21:00,🎭,"La tigre, con Benvenuti e Massironi","Teatro Garibaldi, Figline",https://www.teatrogaribaldi.org/
-2027-01-17,16:30,🎭,"La tigre, con Benvenuti e Massironi","Teatro Garibaldi, Figline",https://www.teatrogaribaldi.org/
-2027-01-26,21:00,🎭,"Pazza, con Vanessa Gravina","Teatro Masaccio, San Giovanni",https://www.arezzonotizie.it/eventi/teatro-masaccio-san-giovanni-valdarno-stagione-2026-27.html
+data,ora,categoria,emoji,titolo,luogo,fonte,link
+2026-12-23,17:00,Con i bambini,📖,Aspettando Natale: fiabe e laboratorio,"Palomar, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-23,21:00,Teatro e concerti,🎻,Concerto di Natale dell'Orchestra della Toscana,"Teatro Garibaldi, Figline",Teatro Garibaldi,https://www.teatrogaribaldi.org/
+2026-12-24,15:00,Con i bambini,🚁,Babbo Natale in elicottero,"Badia di Soffena, Castelfranco di Sopra",Valdarno24,https://valdarno24.it/eventi/babbo-natale-atterra-in-elicottero-alla-badia-di-soffena/
+2026-12-24,16:00,Con i bambini,🛷,Slitta di Babbo Natale,"Corso Italia, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-24,21:30,Cinema,🎬,Succederà questa notte,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-25,16:30 e 21:30,Cinema,🎬,Succederà questa notte,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-26,16:30,Cinema,🎬,Hexe. Il regno delle streghe,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-26,17:00,Eventi,⭐,Presepe vivente,"Tosi, Reggello",Valdarno Oggi,https://valdarnooggi.it/reggello-a-tosi-torna-il-presepe-vivente-fatto-dai-cittadini/
+2026-12-26,17:30,Teatro e concerti,🎶,Concerto di Santo Stefano,"Pieve di San Giovanni Battista, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-26,21:30,Cinema,🎬,Succederà questa notte,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-26,,Eventi,⭐,Presepe vivente,"zona Pieve, Piandiscò",ValdarnoPost,https://valdarnopost.it/edizioni-locali/castelfranco-piandisco-tante-le-iniziative-per-festeggiare-il-natale-appuntamenti-per-grandi-e-piccoli/
+2026-12-27,16:30,Cinema,🎬,Hexe. Il regno delle streghe,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-27,17:00,Eventi,⭐,Presepe vivente,"Tosi, Reggello",Valdarno Oggi,https://valdarnooggi.it/reggello-a-tosi-torna-il-presepe-vivente-fatto-dai-cittadini/
+2026-12-27,21:30,Cinema,🎬,Succederà questa notte,"Cinema Masaccio, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-27,,Eventi,🛍️,Fiera d'Inverno,Montevarchi,Confcommercio Arezzo,https://confcommercio.ar.it/articoli/confcommercio-valdarno/23923-montevarchi-accende-la-magia-delle-feste-con-varchi-di-natale
+2026-12-27,tutto il giorno,Eventi,🌰,Fiera mercato Valdarnissima,"Corso Italia, San Giovanni",Pro Loco San Giovanni,https://news.prolocosangiovannivaldarno.it/settimana-dal-21-al-27-dicembre/
+2026-12-31,22:30,Eventi,🥂,Capodanno in piazza con Radio Mitology,"piazza Varchi, Montevarchi",Confcommercio Arezzo,https://confcommercio.ar.it/articoli/confcommercio-valdarno/23923-montevarchi-accende-la-magia-delle-feste-con-varchi-di-natale
+2026-12-31,22:30,Eventi,🥂,Capodanno in piazza: tributi a 883 e Ligabue,"piazza Cavour, San Giovanni",Valdarno Informa,https://www.valdarnoinforma.it/capodanno-san-giovanni-saluta-il-2026-con-una-grande-festa-di-musica/
+2027-01-01,10:30,Eventi,🏃,Capodanno di Corsa,"piazza Cavour, San Giovanni",ArezzoNotizie,https://www.arezzonotizie.it/eventi/natale-san-giovanni-valdarno-eventi-dicembre-gennaio.html
+2027-01-05,21:00,Teatro e concerti,🤖,Fantascienza. Il robot e la luce,"Teatro Garibaldi, Figline",Teatro Garibaldi,https://www.teatrogaribaldi.org/
+2027-01-16,21:00,Teatro e concerti,🎭,"La tigre, con Benvenuti e Massironi","Teatro Garibaldi, Figline",Teatro Garibaldi,https://www.teatrogaribaldi.org/
+2027-01-17,16:30,Teatro e concerti,🎭,"La tigre, con Benvenuti e Massironi","Teatro Garibaldi, Figline",Teatro Garibaldi,https://www.teatrogaribaldi.org/
+2027-01-26,21:00,Teatro e concerti,🎭,"Pazza, con Vanessa Gravina","Teatro Masaccio, San Giovanni",ArezzoNotizie,https://www.arezzonotizie.it/eventi/teatro-masaccio-san-giovanni-valdarno-stagione-2026-27.html
