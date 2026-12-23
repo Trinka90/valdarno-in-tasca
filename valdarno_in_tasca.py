@@ -178,6 +178,9 @@ def invia(testo):
     token = "".join(os.getenv("TELEGRAM_TOKEN", "").split()).strip("\"'")
     chat = os.getenv("TELEGRAM_CHAT_ID", "").strip()
     if os.getenv("GITHUB_ACTIONS") and not token:
+        if os.getenv("TOKEN_IN_VARIABLES") == "true":
+            esci("ERRORE: il token è tra le Variables, che non sono nascoste. "
+                 "Cancellalo da lì e aggiungilo in Secrets.")
         esci("ERRORE: manca il Secret TELEGRAM_TOKEN (controlla il nome).")
     if not (token and chat):
         print(testo, "\n" + "-" * 40)
