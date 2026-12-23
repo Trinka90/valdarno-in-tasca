@@ -1,13 +1,19 @@
 # Valdarno in Tasca
 
-Ogni sera prepara la bozza per il canale WhatsApp e te la manda su Telegram.
-La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i canali.
+Prepara i messaggi del canale WhatsApp e te li manda su Telegram alle 19:17 circa.
+La pubblicazione resta a mano: WhatsApp non ha un'API ufficiale per i canali.
 
-## Cosa ricevi
+## La settimana
 
-1. **Domani in Valdarno**: meteo, avvisi, eventi, farmacie. Da copiare nel canale.
-2. **Che si fa?**: eventi da giovedì a domenica. Arriva il mercoledì sera.
-3. **Da controllare**: orari mancanti e notizie locali utili, con il link. Solo per te.
+| Sera | Messaggio | File |
+|---|---|---|
+| Lunedì | Da non dimenticare | `scadenze.csv` |
+| Mercoledì | Il consiglio digitale | `consigli.csv` |
+| Giovedì | Il weekend in tasca | `eventi.csv`, `fuoriporta.csv`, `idee.csv`, `farmacie.csv` |
+| Sabato | Curiosità o sondaggio | `curiosita.csv`, `sondaggi.csv` |
+| Quando serve | Avvisi per domani | `avvisi.csv`, meteo forte, scadenze, farmacie nei festivi |
+
+"Da controllare" è solo per te e arriva quando c'è qualcosa da sistemare.
 
 ## Attivazione
 
@@ -20,16 +26,20 @@ La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i
 
 ## Aggiornare i contenuti
 
-- `eventi.csv`: una riga per evento. Data `AAAA-MM-GG`, ora `HH:MM` oppure vuota.
-  Se un campo contiene una virgola, mettilo tra virgolette.
-- `idee.csv`: per ogni venerdì un luogo `chiuso` e uno `aperto`. Il giovedì sera lo script guarda le previsioni e ne propone uno: quello all'aperto solo se il weekend è asciutto e mite e non ha piovuto nei giorni prima.
-- `scadenze.csv`: tasse, domande e bandi. La domenica sera esce il riepilogo; il promemoria torna nel messaggio serale una settimana prima e la vigilia.
-- `curiosita.csv`: una curiosità per ogni sabato. Arriva il venerdì sera.
-- `sondaggi.csv`: domanda e risposte (separate da `|`). Arriva la sera prima del `giorno` indicato, da creare a mano nel canale.
-- `fuoriporta.csv`: idee fuori dal Valdarno, dal giorno `dal` al giorno `al`. Esce il mercoledì sera.
-- `farmacie.csv`: turni dai calendari ufficiali. Se la colonna `verificare` è piena, il turno
-  non esce nel canale e compare solo in "Da controllare". Quando il calendario sta per finire arriva un avviso.
-- `avvisi.csv`: scioperi, strade chiuse, scadenze. Compaiono dal giorno `dal` al giorno `al`.
+Date `AAAA-MM-GG`. Se un campo contiene una virgola, mettilo tra virgolette.
+
+- `scadenze.csv`: `esce` è il lunedì in cui se ne parla, `data` l'ultimo giorno utile (il canale
+  lo ricorda la sera prima). Con `esce` vuoto la riga resta di scorta e non esce.
+- `consigli.csv`: uno per mercoledì, `passi` separati da `|`.
+- `eventi.csv`: `ora` `HH:MM` oppure vuota. Ne escono al massimo 5 per weekend.
+- `fuoriporta.csv`: idee fuori dal Valdarno, valide da `dal` a `al`. Ne escono 2.
+- `idee.csv`: per ogni venerdì un luogo `chiuso` e uno `aperto`: quello all'aperto esce solo se
+  il tempo è asciutto e mite.
+- `curiosita.csv` e `sondaggi.csv`: un sabato per uno.
+- `farmacie.csv`: turni dai calendari ufficiali. Se `verificare` è piena, il turno non esce.
+- `avvisi.csv`: `dal` è il giorno in cui serve saperlo. Esce la sera prima.
+
+`python prova.py` controlla i file e simula le prossime quattro settimane.
 
 ## Regole
 

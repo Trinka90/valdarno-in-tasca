@@ -5,6 +5,10 @@ on:
     # Orario UTC: 19:17 in Italia d'inverno, 20:17 d'estate. GitHub può ritardare.
     - cron: "17 18 * * *"
   workflow_dispatch:
+    inputs:
+      data:
+        description: "Sera da provare, AAAA-MM-GG (vuoto = oggi)"
+        required: false
 
 permissions:
   contents: read
@@ -18,8 +22,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: python valdarno_in_tasca.py
+      - run: python valdarno_in_tasca.py ${DATA:+--data "$DATA"}
         env:
+          DATA: ${{ inputs.data }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN || secrets.TELEGRAM_BOT_TOKEN || secrets.BOT_TOKEN || secrets.TOKEN || secrets.TELEGRAM }}
           TELEGRAM_CHAT_ID: "278471562"
           TOKEN_IN_VARIABLES: ${{ vars.TELEGRAM_TOKEN != '' }}

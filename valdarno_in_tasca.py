@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Valdarno in Tasca: prepara la bozza della sera e la manda su Telegram.
+"""Valdarno in Tasca: prepara i messaggi del canale e li manda su Telegram.
+
+  lunedì     una cosa da non dimenticare (scadenze.csv)
+  mercoledì  il consiglio digitale (consigli.csv)
+  giovedì    il weekend: eventi, un'idea, farmacie di turno
+  sabato     una curiosità o un sondaggio
+  sempre     avvisi per domani, solo se c'è qualcosa da dire
 
 Nessuna libreria da installare. Senza le variabili TELEGRAM_TOKEN e
 TELEGRAM_CHAT_ID stampa tutto a schermo.
 
-  python valdarno_in_tasca.py                    bozza per domani
-  python valdarno_in_tasca.py --data 2026-12-24  bozza per un giorno preciso
-  python valdarno_in_tasca.py --weekend          forza anche "Che si fa?"
+  python valdarno_in_tasca.py                    messaggio di stasera
+  python valdarno_in_tasca.py --data 2026-12-24  messaggio di quella sera
 """
 import argparse
 import csv
@@ -32,6 +37,10 @@ GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato",
 MESI = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio",
         "agosto", "settembre", "ottobre", "novembre", "dicembre"]
 
+# Festivi oltre alle domeniche. Le Pasquette vanno aggiunte a mano.
+FESTIVI = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (11, 1), (12, 8), (12, 25), (12, 26)}
+PASQUETTE = {date(2027, 3, 29), date(2028, 4, 17)}
+
 METEO_WEEKEND_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
     "latitude": 43.52, "longitude": 11.57, "timezone": "Europe/Rome",
     "past_days": 5, "forecast_days": 7,
@@ -39,7 +48,7 @@ METEO_WEEKEND_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.url
 METEO_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
     "latitude": 43.523, "longitude": 11.569,
     "daily": "weather_code,temperature_2m_max,temperature_2m_min,"
-             "precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset",
+             "wind_gusts_10m_max",
     "timezone": "Europe/Rome", "forecast_days": 7})
 
 # Nel canale vanno solo titolo, testata e link: mai il testo degli articoli.
@@ -48,13 +57,7 @@ FEED = {
     "Valdarno24": "https://valdarno24.it/feed/",
     "Pro Loco San Giovanni": "https://news.prolocosangiovannivaldarno.it/feed/",
 }
-PAROLE = ["sciopero", "treni", "ferrovi", "a1", "autostrada", "strada", "viabilità",
-          "chius", "ztl", "allerta", "acqua", "corrente", "scuol", "farmaci",
-          "medic", "event", "concert", "spettacol", "mercat", "fiera", "festa",
-          "sagra", "teatro", "cinema", "befana", "capodanno", "settimana dal"]
-
-
-# Notizie che possono uscire nel canale: solo servizio, mai cronaca nera o politica.
+# Notizie da segnalare a chi gestisce il canale: solo servizio, mai cronaca nera o politica.
 UTILI = ["treni", "ferrovi", "pendolari", "sciopero", "a1", "autostrada", "strada", "viabilità",
          "ztl", "parchegg", "allerta", "acquedotto", "idric", "elettric", "rifiuti", "scuol",
          "asil", "ospedale", "medic", "farmaci", "vaccin", "sanit", "cup", "sportell", "bando",
@@ -85,26 +88,30 @@ def scarica(url):
     return gzip.decompress(dati) if dati[:2] == b"\x1f\x8b" else dati
 
 
-def cielo(codice):
-    for limite, testo in ((0, "☀️ sereno"), (2, "🌤️ poco nuvoloso"), (3, "☁️ nuvoloso"),
-                          (48, "🌫️ nebbia"), (57, "🌦️ pioviggine"), (67, "🌧️ pioggia"),
-                          (77, "❄️ neve"), (82, "🌧️ rovesci"), (86, "❄️ neve"),
-                          (99, "⛈️ temporali")):
-        if codice <= limite:
-            return testo
-    return "meteo variabile"
-
-
-def blocco_meteo(giorno, grezzo):
+def allerta_meteo(giorno, grezzo):
+    """Solo il tempo che cambia i programmi: per il resto c'è il telefono."""
     d = json.loads(grezzo)["daily"]
     i = d["time"].index(giorno.isoformat())
+    codice, vento = d["weather_code"][i], d["wind_gusts_10m_max"][i]
     minima, massima = d["temperature_2m_min"][i], d["temperature_2m_max"][i]
-    righe = [f"{cielo(d['weather_code'][i])}, da {round(minima)}° a {round(massima)}°",
-             f"☔ Pioggia {d['precipitation_probability_max'][i]}% · "
-             f"💨 Raffiche {round(d['wind_gusts_10m_max'][i])} km/h",
-             f"🌅 Alba {d['sunrise'][i][-5:]} · 🌇 Tramonto {d['sunset'][i][-5:]}"]
-    if minima <= 1:
-        righe.append("❄️ Possibile ghiaccio al mattino")
+    righe = []
+    if codice in (71, 73, 75, 77, 85, 86):
+        righe.append("❄️ È prevista neve")
+    if codice in (56, 57, 66, 67):
+        righe.append("🧊 È prevista pioggia che gela: attenzione alle strade")
+    if codice in (65, 82):
+        righe.append("🌧️ È prevista pioggia forte")
+    if codice >= 95:
+        righe.append("⛈️ Sono previsti temporali")
+    if vento >= 60:
+        righe.append(f"💨 Raffiche fino a {round(vento)} km/h")
+    if minima <= -3:
+        righe.append(f"🥶 Gelo: minima di {round(minima)}°. Occhio a ghiaccio e contatori dell'acqua")
+    if massima >= 37:
+        righe.append(f"🥵 Caldo forte: fino a {round(massima)}°")
+    if not righe:
+        return None
+    righe.append("Allerte ufficiali: https://www.cfr.toscana.it")
     return blocco("🌡️ METEO", righe, ["Open-Meteo, previsione per Montevarchi"])
 
 
@@ -131,69 +138,143 @@ def riga_evento(e):
     return f"{e['emoji'] or '📍'} *{e['titolo']}*\n{ora or 'orario da confermare'} · {e['luogo']}"
 
 
-def in_corso(righe, giorno):
-    return [r for r in righe
-            if date.fromisoformat(r["dal"]) <= giorno <= date.fromisoformat(r["al"])]
+def festivo(giorno):
+    return (giorno.month, giorno.day) in FESTIVI or giorno in PASQUETTE
 
 
-def blocco_farmacie(giorno, farmacie):
+def periodo(f, dal, al):
+    """Scrive i giorni solo se il turno non copre tutto il periodo."""
+    inizio = max(dal, date.fromisoformat(f["dal"]))
+    fine = min(al, date.fromisoformat(f["al"]))
+    if (inizio, fine) == (dal, al):
+        return ""
+    if inizio == fine:
+        return f" ({GIORNI[inizio.weekday()]})"
+    return f" ({GIORNI[inizio.weekday()]}-{GIORNI[fine.weekday()]})"
+
+
+def blocco_farmacie(dal, al, farmacie):
     # I turni ancora da verificare vanno solo nel promemoria, mai nel canale.
-    turni = [f for f in in_corso(farmacie, giorno) if not f["verificare"]]
+    turni = [f for f in farmacie if not f["verificare"]
+             and date.fromisoformat(f["dal"]) <= al and date.fromisoformat(f["al"]) >= dal]
     if not turni:
         return blocco("💊 FARMACIE DI TURNO", ["https://www.farmaciediturno.org"], [])
-    righe, zona = [], None
-    for f in turni:
-        if f["zona"] != zona:
-            zona = f["zona"]
-            righe.append(f"📍 {zona}")
-        servizio = f"{f['servizio']}: " if f["servizio"] else ""
-        righe.append(f"- {servizio}{f['farmacia']}")
+    righe = []
+    for zona in dict.fromkeys(f["zona"] for f in turni):
+        righe.append(f"📍 {zona}")
+        for f in turni:
+            if f["zona"] == zona:
+                servizio = f"{f['servizio']}: " if f["servizio"] else ""
+                righe.append(f"- {servizio}{f['farmacia']}{periodo(f, dal, al)}")
     righe.append("Altre zone: https://www.farmaciediturno.org")
     righe.append("Telefona prima di andare.")
     return blocco("💊 FARMACIE DI TURNO", righe, [f["fonte"] for f in turni])
 
 
-def bozza_sera(giorno, eventi, avvisi, farmacie, meteo, novita=None, scadenze=()):
-    parti = [f"📲 *VALDARNO IN TASCA*\nDomani, {data_it(giorno)}"]
-    attivi = in_corso(avvisi, giorno)
-    if attivi:
-        parti.append(blocco("⚠️ DA SAPERE", [f"- {a['testo']}" for a in attivi],
-                            [a["fonte"] for a in attivi]))
-    vicine = ricorda_scadenze(giorno, scadenze)
-    if vicine:
-        parti.append(vicine)
+def avvisi_per(domani, avvisi, scadenze, farmacie, meteo):
+    """Blocchi da pubblicare stasera per domani. Lista vuota se non c'è niente."""
+    parti = []
+    nuovi = [a for a in avvisi if a["dal"] == domani.isoformat()]
+    if nuovi:
+        parti.append(blocco("⚠️ DA SAPERE", [f"- {a['testo']}" for a in nuovi],
+                            [a["fonte"] for a in nuovi]))
+    # Si ricordano solo le scadenze di cui il canale ha già parlato.
+    ultime = [s for s in scadenze if s["esce"] and s["data"] == domani.isoformat()]
+    if ultime:
+        parti.append(blocco("⏰ DA FARE ENTRO DOMANI",
+                            [f"{s['emoji']} {s['titolo']}" for s in ultime],
+                            [s["fonte"] for s in ultime]))
     if meteo:
         parti.append(meteo)
-    if novita:
-        parti.append(novita)
-    parti.append(blocco_farmacie(giorno, farmacie))
-    trovati = eventi_tra(eventi, giorno, giorno)
-    if trovati:
-        parti.append(blocco("📅 COSA FARE", ["\n\n".join(map(riga_evento, trovati)), ""],
-                            [e["fonte"] for e in trovati]))
-    else:
-        prossimi = eventi_tra(eventi, giorno, giorno + timedelta(days=7))[:2]
-        if prossimi:
-            righe = [f"{riga_evento(e)}\n{data_it(date.fromisoformat(e['data']))}"
-                     for e in prossimi]
-            parti.append(blocco("📅 PROSSIMAMENTE", righe, [e["fonte"] for e in prossimi]))
-    parti.append(FIRMA)
-    return "\n\n".join(parti)
+    # Venerdì, sabato e domenica sono già nel messaggio del giovedì.
+    if festivo(domani) and domani.weekday() < 4:
+        parti.append(blocco_farmacie(domani, domani, farmacie))
+    return parti
 
 
-def bozza_weekend(giovedi, eventi):
-    lista = eventi_tra(eventi, giovedi, giovedi + timedelta(days=3))
-    if not lista:
-        return None
-    parti = ["🎉 *CHE SI FA IN VALDARNO?*\nDa giovedì a domenica"]
-    for giorno in dict.fromkeys(e["data"] for e in lista):
-        del_giorno = [e for e in lista if e["data"] == giorno]
-        parti.append(blocco("🗓️ " + data_it(date.fromisoformat(giorno)).upper(),
-                            ["\n\n".join(map(riga_evento, del_giorno)), ""],
-                            [e["fonte"] for e in del_giorno]))
-    parti.append("Controlla gli orari con gli organizzatori.\n"
-                 "📲 Ti è utile? Giralo a un amico.\n\n" + FIRMA)
-    return "\n\n".join(parti)
+def rubrica_scadenza(oggi, scadenze):
+    voci = [s for s in scadenze if s["esce"] == oggi.isoformat()]
+    if not voci:
+        return []
+    return ["📌 *DA NON DIMENTICARE*"] + [
+        f"{s['emoji']} *{s['titolo']}*\n{s['testo']}\n_Fonte: {s['fonte']}_ {s['link']}"
+        for s in voci] + ["Controlla requisiti e date sul sito prima di fare domanda."]
+
+
+def rubrica_consiglio(oggi, consigli):
+    for c in consigli:
+        if c["mercoledi"] == oggi.isoformat():
+            passi = "\n".join(f"{n}. {p}" for n, p in enumerate(c["passi"].split("|"), 1))
+            return ["💻 *IL CONSIGLIO DIGITALE*", f"*{c['titolo']}*\n{c['testo']}",
+                    f"*Cosa fare*\n{passi}", f"👉 {c['ricorda']}",
+                    f"_Fonte: {c['fonte']}_ {c['link']}",
+                    "Hai un dubbio su telefono o computer? Scrivi in privato alla pagina "
+                    "Facebook ValdarnoPCHelp: le domande più utili finiscono qui."]
+    return []
+
+
+def scegli_eventi(eventi, massimo=5):
+    """Pochi e diversi: uno per categoria a turno, senza ripetere lo stesso titolo."""
+    gruppi, visti = {}, set()
+    for e in sorted(eventi, key=lambda e: not e["ora"]):
+        if e["titolo"] not in visti:
+            visti.add(e["titolo"])
+            gruppi.setdefault(e["categoria"], []).append(e)
+    scelti = []
+    while any(gruppi.values()) and len(scelti) < massimo:
+        for voci in gruppi.values():
+            if voci and len(scelti) < massimo:
+                scelti.append(voci.pop(0))
+    return sorted(scelti, key=lambda e: (e["data"], e["ora"] or "99"))
+
+
+def con_giorno(e):
+    return f"{riga_evento(e)}\n{data_it(date.fromisoformat(e['data'])).capitalize()}"
+
+
+def rubrica_weekend(oggi, eventi, gite, idea, farmacie):
+    venerdi, domenica = oggi + timedelta(days=1), oggi + timedelta(days=3)
+    parti = []
+    scelti = scegli_eventi(eventi_tra(eventi, venerdi, domenica))
+    if scelti:
+        parti.append(blocco("📅 IN VALDARNO", ["\n\n".join(map(con_giorno, scelti)), ""],
+                            [e["fonte"] for e in scelti]))
+    vicine = [g for g in gite if date.fromisoformat(g["dal"]) <= domenica
+              and date.fromisoformat(g["al"]) >= venerdi]
+    # Prima quello che finisce presto, e mai due proposte nella stessa provincia.
+    vicine = list({g["area"]: g for g in sorted(vicine, key=lambda g: g["al"], reverse=True)}
+                  .values())[-2:]
+    if vicine:
+        parti.append(blocco("🚗 FUORI PORTA", ["\n\n".join(
+            f"{g['emoji']} *{g['titolo']}*\n{g['quando']} · {g['luogo']}" for g in vicine), ""],
+            [g["fonte"] for g in vicine]))
+    if idea:
+        parti.append(idea)
+    dopo = scegli_eventi(eventi_tra(eventi, domenica + timedelta(days=1),
+                                    oggi + timedelta(days=7)), 2)
+    if dopo:
+        parti.append(blocco("🔜 E IN SETTIMANA", ["\n\n".join(map(con_giorno, dopo)), ""],
+                            [e["fonte"] for e in dopo]))
+    if parti:
+        parti.append("Controlla gli orari con gli organizzatori.")
+    parti.append(blocco_farmacie(venerdi, domenica, farmacie))
+    return ["🎉 *IL WEEKEND IN TASCA*\n"
+            f"Da {data_it(venerdi)} a {data_it(domenica)}"] + parti
+
+
+def rubrica_sabato(oggi, curiosita, sondaggi):
+    """(messaggio da pubblicare, istruzioni per il sondaggio): esce uno dei due."""
+    for c in curiosita:
+        if c["sabato"] == oggi.isoformat():
+            return ["🔎 *LO SAPEVI?*", f"*{c['titolo']}*\n{c['testo']}",
+                    f"_Fonte: {c['fonte']}_ {c['link']}"], None
+    for s in sondaggi:
+        if s["sabato"] == oggi.isoformat():
+            opzioni = "\n".join(f"- {o}" for o in s["opzioni"].split("|"))
+            return [], (f"📊 SONDAGGIO DA CREARE NEL CANALE\nGraffetta > Sondaggio\n\n"
+                        f"Domanda:\n{s['domanda']}\n\nRisposte:\n{opzioni}\n\n"
+                        f"Per te, da non pubblicare: {s['dopo']}")
+    return [], None
 
 
 def tempo_da_passeggiata(venerdi, grezzo):
@@ -208,7 +289,7 @@ def tempo_da_passeggiata(venerdi, grezzo):
             and max(raffiche) <= 45)
 
 
-def bozza_idee(venerdi, idee, bel_tempo):
+def blocco_idea(venerdi, idee, bel_tempo):
     """Un solo luogo: all'aperto se il tempo lo permette, altrimenti al chiuso."""
     settimana = {i["tipo"]: i for i in idee if i["venerdi"] == venerdi.isoformat()}
     i = (settimana.get("aperto") if bel_tempo else None) or settimana.get("chiuso")
@@ -216,69 +297,8 @@ def bozza_idee(venerdi, idee, bel_tempo):
         return None
     perche = ("🌤️ Il weekend si annuncia asciutto: si può stare fuori."
               if i["tipo"] == "aperto" else "🏛️ Al coperto, va bene con qualsiasi tempo.")
-    return "\n\n".join([
-        "💡 *UN'IDEA PER IL WEEKEND*", perche,
-        f"*{i['luogo']}*\n📍 {i['dove']}\n{i['perche']}\nℹ️ {i['consiglio']}",
-        f"_Fonte: {i['fonte']}_ {i['link']}", FIRMA])
-
-
-def bozza_sondaggio(giorno, sondaggi):
-    for s in sondaggi:
-        if s["giorno"] == giorno.isoformat():
-            opzioni = "\n".join(f"- {o}" for o in s["opzioni"].split("|"))
-            return (f"📊 *SONDAGGIO DA CREARE NEL CANALE*\n\nDomanda:\n{s['domanda']}\n\n"
-                    f"Risposte:\n{opzioni}\n\n_Per te, da non pubblicare: {s['dopo']}_")
-    return None
-
-
-def scadenze_tra(scadenze, dal, al):
-    trovate = [s for s in scadenze if dal <= date.fromisoformat(s["data"]) <= al]
-    return sorted(trovate, key=lambda s: s["data"])
-
-
-def ricorda_scadenze(giorno, scadenze):
-    """Promemoria nel messaggio serale: una settimana prima e la vigilia."""
-    vicine = [s for s in scadenze
-              if (date.fromisoformat(s["data"]) - giorno).days in (0, 7)]
-    if not vicine:
-        return None
-    return blocco("⏰ SCADENZE", [f"{s['emoji']} *{s['titolo']}*\n{s['testo']}\n{s['link']}"
-                                  for s in vicine], [s["fonte"] for s in vicine])
-
-
-def bozza_scadenze(lunedi, scadenze, massimo=6):
-    trovate = scadenze_tra(scadenze, lunedi, lunedi + timedelta(days=45))[:massimo]
-    if not trovate:
-        return None
-    voci = [f"{s['emoji']} *{s['titolo']}*\n{s['testo']}\n_Fonte: {s['fonte']}_ {s['link']}"
-            for s in trovate]
-    return "\n\n".join(["🗓️ *SCADENZE E BANDI*\nDa segnare nelle prossime settimane", *voci,
-                         "Prima di fare domanda controlla requisiti e date sul sito indicato.",
-                         FIRMA])
-
-
-def bozza_curiosita(sabato, curiosita):
-    for c in curiosita:
-        if c["sabato"] == sabato.isoformat():
-            return "\n\n".join(["🔎 *LO SAPEVI?*", f"*{c['titolo']}*\n{c['testo']}",
-                                f"_Fonte: {c['fonte']}_ {c['link']}", FIRMA])
-    return None
-
-
-def bozza_fuoriporta(giovedi, gite):
-    domenica = giovedi + timedelta(days=3)
-    lista = [g for g in gite if date.fromisoformat(g["dal"]) <= domenica
-             and date.fromisoformat(g["al"]) >= giovedi]
-    if not lista:
-        return None
-    parti = ["🚗 *FUORI PORTA*\nIdee per il weekend vicino al Valdarno"]
-    for area in dict.fromkeys(g["area"] for g in lista):
-        voci = [g for g in lista if g["area"] == area]
-        righe = [f"{g['emoji']} *{g['titolo']}*\n{g['quando']} · {g['luogo']}" for g in voci]
-        parti.append(blocco("📍 " + area.upper(), ["\n\n".join(righe), ""],
-                            [g["fonte"] for g in voci]))
-    parti.append("Controlla gli orari con gli organizzatori.\n\n" + FIRMA)
-    return "\n\n".join(parti)
+    return blocco("💡 UN'IDEA", [f"*{i['luogo']}*\n📍 {i['dove']}\n{i['perche']}",
+                                f"ℹ️ {i['consiglio']}", perche], [i["fonte"]])
 
 
 def contiene(titolo, elenco):
@@ -315,47 +335,29 @@ def raccogli(adesso, problemi):
     return tutte
 
 
-def blocco_notizie(tutte, massimo=3):
-    scelte, argomenti = [], []
-    testate = [[(n, t, l) for t, l in voci] for n, voci in tutte.items()]
-    # Una per testata a turno, saltando chi parla dello stesso argomento.
-    for giro in range(max(map(len, testate), default=0)):
-        for voci in testate:
-            if giro >= len(voci) or len(scelte) == massimo:
-                continue
-            nome, titolo, link = voci[giro]
-            if not contiene(titolo, UTILI) or contiene(titolo, ESCLUSE):
-                continue
-            chiavi = {"".join(c for c in p if c.isalnum())[:6] for p in titolo.lower().split()
-                      if len(p) > 4}
-            if any(len(chiavi & altre) >= 2 for altre in argomenti):
-                continue
-            argomenti.append(chiavi)
-            scelte.append(f"- {titolo}\n_{nome}_ {link}")
-    return blocco("📰 NOTIZIE UTILI", scelte, []) if scelte else None
-
-
-def promemoria(giorno, eventi, farmacie, tutte, problemi):
-    righe = ["DA CONTROLLARE (solo per te)", ""]
-    for e in eventi_tra(eventi, giorno, giorno + timedelta(days=4)):
+def promemoria(oggi, eventi, farmacie, tutte, problemi):
+    """Appunti solo per chi gestisce il canale. None se non c'è niente da fare."""
+    righe = []
+    for e in eventi_tra(eventi, oggi, oggi + timedelta(days=5)):
         if not e["ora"]:
             righe.append(f"• Manca l'orario: {e['titolo']} ({e['data']}) {e['link']}")
-    for f in in_corso(farmacie, giorno):
-        if f["verificare"]:
-            righe.append(f"• Farmacia {f['zona']}: {f['verificare']} {f['link']}")
-    for zona in dict.fromkeys(f["zona"] for f in farmacie):
-        fine = max(f["al"] for f in farmacie if f["zona"] == zona)
-        if date.fromisoformat(fine) < giorno + timedelta(days=7):
-            righe.append(f"• Turni farmacie {zona}: il calendario finisce il {fine}, va aggiornato")
-    for nome, voci in tutte.items():
-        trovate = [f"• {t}\n  {l}" for t, l in voci if contiene(t, PAROLE + UTILI)]
-        if trovate:
-            righe += ["", nome] + trovate[:8]
-    if problemi:
-        righe += ["", "DA SISTEMARE"] + [f"• {p}" for p in problemi]
-    if len(righe) == 2:
-        righe.append("Niente da segnalare.")
-    return "\n".join(righe)
+    if oggi.weekday() in (2, 3):
+        for f in farmacie:
+            if f["verificare"] and f["dal"] <= (oggi + timedelta(days=4)).isoformat() \
+                    and f["al"] >= oggi.isoformat():
+                righe.append(f"• Farmacia {f['zona']}: {f['verificare']} {f['link']}")
+        for zona in dict.fromkeys(f["zona"] for f in farmacie):
+            fine = max(f["al"] for f in farmacie if f["zona"] == zona)
+            if date.fromisoformat(fine) < oggi + timedelta(days=8):
+                righe.append(f"• Turni farmacie {zona}: finiscono il {fine}")
+    righe += [f"• {p}" for p in problemi]
+    notizie = [f"• {titolo}\n  {nome}: {link}" for nome, voci in tutte.items()
+               for titolo, link in voci
+               if contiene(titolo, UTILI) and not contiene(titolo, ESCLUSE)][:5]
+    if notizie:
+        righe += ["", "NOTIZIE DI OGGI", "Se una cambia la giornata di chi legge, "
+                  "pubblicala con testata e link."] + notizie
+    return "\n".join(["DA CONTROLLARE (solo per te)", ""] + righe) if righe else None
 
 
 def invia(testo):
@@ -401,53 +403,48 @@ def spiega(err):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=date.fromisoformat)
-    ap.add_argument("--weekend", action="store_true")
     arg = ap.parse_args()
     adesso = datetime.now(ROMA)
-    giorno = arg.data or adesso.date() + timedelta(days=1)
-    eventi, avvisi = leggi_csv("eventi.csv"), leggi_csv("avvisi.csv")
-    farmacie, problemi = leggi_csv("farmacie.csv"), []
+    oggi = arg.data or adesso.date()
+    domani, problemi, sondaggio = oggi + timedelta(days=1), [], None
+    eventi, avvisi, scadenze, farmacie = map(
+        leggi_csv, ("eventi.csv", "avvisi.csv", "scadenze.csv", "farmacie.csv"))
     try:
-        meteo = blocco_meteo(giorno, scarica(METEO_URL))
+        meteo = allerta_meteo(domani, scarica(METEO_URL))
     except Exception as err:
         meteo = None
         problemi.append(f"Meteo: {err}")
-    tutte = raccogli(adesso, problemi)
-    scadenze = leggi_csv("scadenze.csv")
-    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo, blocco_notizie(tutte), scadenze))
-    if giorno.weekday() == 0:
-        testo = bozza_scadenze(giorno, scadenze)
-        if testo:
-            invia(testo)
-        if len(scadenze_tra(scadenze, giorno, giorno + timedelta(days=45))) < 3:
-            problemi.append("Scadenze e bandi: ne restano poche in scadenze.csv")
-    if giorno.weekday() == 5 and giorno >= date(2027, 1, 9):
-        testo = bozza_curiosita(giorno, leggi_csv("curiosita.csv"))
-        if testo:
-            invia(testo)
-        else:
-            problemi.append("Lo sapevi?: manca la curiosità di questo sabato in curiosita.csv")
-    if arg.weekend or giorno.weekday() == 3:
-        giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
-        for testo in (bozza_weekend(giovedi, eventi),
-                      bozza_fuoriporta(giovedi, leggi_csv("fuoriporta.csv"))):
-            if testo:
-                invia(testo)
-    if giorno.weekday() == 4 and giorno >= date(2027, 1, 8):
+    urgenti = avvisi_per(domani, avvisi, scadenze, farmacie, meteo)
+
+    rubrica, giorno = [], oggi.weekday()
+    if giorno == 0:
+        rubrica = rubrica_scadenza(oggi, scadenze)
+    elif giorno == 2:
+        rubrica = rubrica_consiglio(oggi, leggi_csv("consigli.csv"))
+    elif giorno == 3:
         try:
-            bel_tempo = tempo_da_passeggiata(giorno, scarica(METEO_WEEKEND_URL))
+            bel_tempo = tempo_da_passeggiata(domani, scarica(METEO_WEEKEND_URL))
         except Exception as err:
             bel_tempo = False
             problemi.append(f"Meteo del weekend: {err}. Ho scelto un'idea al chiuso")
-        testo = bozza_idee(giorno, leggi_csv("idee.csv"), bel_tempo)
-        if testo:
-            invia(testo)
-        else:
-            problemi.append("Idea per il weekend: manca un luogo adatto in idee.csv")
-    sondaggio = bozza_sondaggio(giorno, leggi_csv("sondaggi.csv"))
+        idea = blocco_idea(domani, leggi_csv("idee.csv"), bel_tempo)
+        rubrica = rubrica_weekend(oggi, eventi, leggi_csv("fuoriporta.csv"), idea, farmacie)
+    elif giorno == 5:
+        rubrica, sondaggio = rubrica_sabato(oggi, leggi_csv("curiosita.csv"),
+                                            leggi_csv("sondaggi.csv"))
+    if giorno in (0, 2, 5) and not rubrica and not sondaggio:
+        problemi.append(f"Stasera manca il messaggio del {GIORNI[giorno]}: va aggiunto nei file")
+
+    # Una sola uscita per sera: gli avvisi aprono il messaggio della rubrica.
+    if urgenti and not rubrica:
+        urgenti.insert(0, f"📲 *VALDARNO IN TASCA*\nPer domani, {data_it(domani)}")
+    if urgenti or rubrica:
+        invia("\n\n".join(urgenti + rubrica + [FIRMA]))
     if sondaggio:
         invia(sondaggio)
-    invia(promemoria(giorno, eventi, farmacie, tutte, problemi))
+    appunti = promemoria(oggi, eventi, farmacie, raccogli(adesso, problemi), problemi)
+    if appunti:
+        invia(appunti)
 
 
 if __name__ == "__main__":
