@@ -30,6 +30,7 @@ La pubblicazione sul canale resta a mano: WhatsApp non ha un'API ufficiale per i
 ## Regole
 
 - Ogni riga ha una fonte. Se un dato non è confermato, non esce.
-- I feed dei giornali servono solo ad avvisarti: non copiare gli articoli.
+- Dei giornali escono solo titolo, testata e link: mai il testo degli articoli.
+  Le liste `UTILI` ed `ESCLUSE` nello script decidono quali notizie passano.
 - Meteo di Open-Meteo.com (CC BY 4.0), gratuito solo per uso non commerciale:
   prima di prendere sponsor, controlla le condizioni o cambia servizio.

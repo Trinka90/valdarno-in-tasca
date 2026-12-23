@@ -38,7 +38,7 @@ METEO_URL = "https://api.open-meteo.com/v1/forecast?" + urllib.parse.urlencode({
              "precipitation_probability_max,wind_gusts_10m_max,sunrise,sunset",
     "timezone": "Europe/Rome", "forecast_days": 7})
 
-# Servono solo ad avvisare te: mai copiare gli articoli nel canale.
+# Nel canale vanno solo titolo, testata e link: mai il testo degli articoli.
 FEED = {
     "ValdarnoPost": "https://valdarnopost.it/feed/",
     "Valdarno24": "https://valdarno24.it/feed/",
@@ -48,6 +48,17 @@ PAROLE = ["sciopero", "treni", "ferrovi", "a1", "autostrada", "strada", "viabili
           "chius", "ztl", "allerta", "acqua", "corrente", "scuol", "farmaci",
           "medic", "event", "concert", "spettacol", "mercat", "fiera", "festa",
           "sagra", "teatro", "cinema", "befana", "capodanno", "settimana dal"]
+
+
+# Notizie che possono uscire nel canale: solo servizio, mai cronaca nera o politica.
+UTILI = ["treni", "ferrovi", "pendolari", "sciopero", "a1", "autostrada", "strada", "viabilità",
+         "ztl", "parchegg", "allerta", "acquedotto", "idric", "elettric", "rifiuti", "scuol",
+         "asil", "ospedale", "medic", "farmaci", "vaccin", "sanit", "cup", "sportell", "bando",
+         "bandi", "contribut", "bonus", "agevolazion", "iscrizion", "lavoro", "assunzion",
+         "concorso", "tari", "imu", "bollett"]
+ESCLUSE = ["mort", "vittim", "arrest", "denunci", "drog", "furt", "rapin", "ladr", "ferit",
+           "codice rosso", "omicid", "violen", "suicid", "tribunale", "process", "attacca",
+           "polemic", "consiglier", "opposizione", "partito", "elezion", "lutto", "addio"]
 
 
 def data_it(g):
@@ -138,7 +149,7 @@ def blocco_farmacie(giorno, farmacie):
     return blocco("💊 FARMACIE DI TURNO", righe, [f["fonte"] for f in turni])
 
 
-def bozza_sera(giorno, eventi, avvisi, farmacie, meteo):
+def bozza_sera(giorno, eventi, avvisi, farmacie, meteo, novita=None):
     parti = [f"📲 *VALDARNO IN TASCA*\nDomani, {data_it(giorno)}"]
     attivi = in_corso(avvisi, giorno)
     if attivi:
@@ -146,6 +157,8 @@ def bozza_sera(giorno, eventi, avvisi, farmacie, meteo):
                             [a["fonte"] for a in attivi]))
     if meteo:
         parti.append(meteo)
+    if novita:
+        parti.append(novita)
     parti.append(blocco_farmacie(giorno, farmacie))
     trovati = eventi_tra(eventi, giorno, giorno)
     if trovati:
@@ -192,27 +205,61 @@ def bozza_fuoriporta(giovedi, gite):
     return "\n\n".join(parti)
 
 
-def notizie(grezzo, adesso):
-    """Titoli delle ultime 24 ore che contengono una delle PAROLE."""
+def contiene(titolo, elenco):
+    """Le parole corte (a1, ztl) valgono solo intere, le altre anche a inizio parola."""
+    testo = " ".join("".join(c if c.isalnum() else " " for c in titolo.lower()).split())
+    parole = testo.split()
+    return any((p in parole) if len(p) <= 3 else (" " + p in " " + testo) for p in elenco)
+
+
+def leggi_notizie(grezzo, adesso):
+    """(titolo, link) delle ultime 24 ore."""
     trovate = []
     for item in ET.fromstring(grezzo).iter("item"):
-        titolo = (item.findtext("title") or "").strip()
+        titolo = " ".join((item.findtext("title") or "").split())
         quando = item.findtext("pubDate")
         if not titolo or not quando:
             continue
         pubblicato = parsedate_to_datetime(quando)
         if pubblicato.tzinfo is None:
             pubblicato = pubblicato.replace(tzinfo=timezone.utc)
-        if adesso - pubblicato > timedelta(hours=24):
-            continue
-        # Le parole corte (a1, ztl) valgono solo intere, le altre anche come radice.
-        parole = "".join(c if c.isalnum() else " " for c in titolo.lower())
-        if any((p in parole.split()) if len(p) <= 3 else (p in parole) for p in PAROLE):
-            trovate.append(f"• {titolo}\n  {(item.findtext('link') or '').strip()}")
+        if adesso - pubblicato <= timedelta(hours=24):
+            trovate.append((titolo, (item.findtext("link") or "").strip()))
     return trovate
 
 
-def promemoria(giorno, eventi, farmacie, problemi, adesso):
+def raccogli(adesso, problemi):
+    """Tutte le notizie per testata. Una fonte rotta non deve fermare le altre."""
+    tutte = {}
+    for nome, url in FEED.items():
+        try:
+            tutte[nome] = leggi_notizie(scarica(url), adesso)
+        except Exception as err:
+            problemi.append(f"{nome}: {err}")
+    return tutte
+
+
+def blocco_notizie(tutte, massimo=3):
+    scelte, argomenti = [], []
+    testate = [[(n, t, l) for t, l in voci] for n, voci in tutte.items()]
+    # Una per testata a turno, saltando chi parla dello stesso argomento.
+    for giro in range(max(map(len, testate), default=0)):
+        for voci in testate:
+            if giro >= len(voci) or len(scelte) == massimo:
+                continue
+            nome, titolo, link = voci[giro]
+            if not contiene(titolo, UTILI) or contiene(titolo, ESCLUSE):
+                continue
+            chiavi = {"".join(c for c in p if c.isalnum())[:6] for p in titolo.lower().split()
+                      if len(p) > 4}
+            if any(len(chiavi & altre) >= 2 for altre in argomenti):
+                continue
+            argomenti.append(chiavi)
+            scelte.append(f"- {titolo}\n_{nome}_ {link}")
+    return blocco("📰 NOTIZIE UTILI", scelte, []) if scelte else None
+
+
+def promemoria(giorno, eventi, farmacie, tutte, problemi):
     righe = ["DA CONTROLLARE (solo per te)", ""]
     for e in eventi_tra(eventi, giorno, giorno + timedelta(days=4)):
         if not e["ora"]:
@@ -224,12 +271,8 @@ def promemoria(giorno, eventi, farmacie, problemi, adesso):
         fine = max(f["al"] for f in farmacie if f["zona"] == zona)
         if date.fromisoformat(fine) < giorno + timedelta(days=7):
             righe.append(f"• Turni farmacie {zona}: il calendario finisce il {fine}, va aggiornato")
-    for nome, url in FEED.items():
-        try:
-            trovate = notizie(scarica(url), adesso)
-        except Exception as err:  # una fonte rotta non deve fermare le altre
-            problemi.append(f"{nome}: {err}")
-            continue
+    for nome, voci in tutte.items():
+        trovate = [f"• {t}\n  {l}" for t, l in voci if contiene(t, PAROLE + UTILI)]
         if trovate:
             righe += ["", nome] + trovate[:8]
     if problemi:
@@ -293,14 +336,15 @@ def main():
     except Exception as err:
         meteo = None
         problemi.append(f"Meteo: {err}")
-    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo))
+    tutte = raccogli(adesso, problemi)
+    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo, blocco_notizie(tutte)))
     if arg.weekend or giorno.weekday() == 3:
         giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
         for testo in (bozza_weekend(giovedi, eventi),
                       bozza_fuoriporta(giovedi, leggi_csv("fuoriporta.csv"))):
             if testo:
                 invia(testo)
-    invia(promemoria(giorno, eventi, farmacie, problemi, adesso))
+    invia(promemoria(giorno, eventi, farmacie, tutte, problemi))
 
 
 if __name__ == "__main__":
