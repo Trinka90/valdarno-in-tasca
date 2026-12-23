@@ -153,12 +153,15 @@ def blocco_farmacie(giorno, farmacie):
     return blocco("💊 FARMACIE DI TURNO", righe, [f["fonte"] for f in turni])
 
 
-def bozza_sera(giorno, eventi, avvisi, farmacie, meteo, novita=None):
+def bozza_sera(giorno, eventi, avvisi, farmacie, meteo, novita=None, scadenze=()):
     parti = [f"📲 *VALDARNO IN TASCA*\nDomani, {data_it(giorno)}"]
     attivi = in_corso(avvisi, giorno)
     if attivi:
         parti.append(blocco("⚠️ DA SAPERE", [f"- {a['testo']}" for a in attivi],
                             [a["fonte"] for a in attivi]))
+    vicine = ricorda_scadenze(giorno, scadenze)
+    if vicine:
+        parti.append(vicine)
     if meteo:
         parti.append(meteo)
     if novita:
@@ -225,6 +228,40 @@ def bozza_sondaggio(giorno, sondaggi):
             opzioni = "\n".join(f"- {o}" for o in s["opzioni"].split("|"))
             return (f"📊 *SONDAGGIO DA CREARE NEL CANALE*\n\nDomanda:\n{s['domanda']}\n\n"
                     f"Risposte:\n{opzioni}\n\n_Per te, da non pubblicare: {s['dopo']}_")
+    return None
+
+
+def scadenze_tra(scadenze, dal, al):
+    trovate = [s for s in scadenze if dal <= date.fromisoformat(s["data"]) <= al]
+    return sorted(trovate, key=lambda s: s["data"])
+
+
+def ricorda_scadenze(giorno, scadenze):
+    """Promemoria nel messaggio serale: una settimana prima e la vigilia."""
+    vicine = [s for s in scadenze
+              if (date.fromisoformat(s["data"]) - giorno).days in (0, 7)]
+    if not vicine:
+        return None
+    return blocco("⏰ SCADENZE", [f"{s['emoji']} *{s['titolo']}*\n{s['testo']}\n{s['link']}"
+                                  for s in vicine], [s["fonte"] for s in vicine])
+
+
+def bozza_scadenze(lunedi, scadenze, massimo=6):
+    trovate = scadenze_tra(scadenze, lunedi, lunedi + timedelta(days=45))[:massimo]
+    if not trovate:
+        return None
+    voci = [f"{s['emoji']} *{s['titolo']}*\n{s['testo']}\n_Fonte: {s['fonte']}_ {s['link']}"
+            for s in trovate]
+    return "\n\n".join(["🗓️ *SCADENZE E BANDI*\nDa segnare nelle prossime settimane", *voci,
+                         "Prima di fare domanda controlla requisiti e date sul sito indicato.",
+                         FIRMA])
+
+
+def bozza_curiosita(sabato, curiosita):
+    for c in curiosita:
+        if c["sabato"] == sabato.isoformat():
+            return "\n\n".join(["🔎 *LO SAPEVI?*", f"*{c['titolo']}*\n{c['testo']}",
+                                f"_Fonte: {c['fonte']}_ {c['link']}", FIRMA])
     return None
 
 
@@ -376,7 +413,20 @@ def main():
         meteo = None
         problemi.append(f"Meteo: {err}")
     tutte = raccogli(adesso, problemi)
-    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo, blocco_notizie(tutte)))
+    scadenze = leggi_csv("scadenze.csv")
+    invia(bozza_sera(giorno, eventi, avvisi, farmacie, meteo, blocco_notizie(tutte), scadenze))
+    if giorno.weekday() == 0:
+        testo = bozza_scadenze(giorno, scadenze)
+        if testo:
+            invia(testo)
+        if len(scadenze_tra(scadenze, giorno, giorno + timedelta(days=45))) < 3:
+            problemi.append("Scadenze e bandi: ne restano poche in scadenze.csv")
+    if giorno.weekday() == 5 and giorno >= date(2027, 1, 9):
+        testo = bozza_curiosita(giorno, leggi_csv("curiosita.csv"))
+        if testo:
+            invia(testo)
+        else:
+            problemi.append("Lo sapevi?: manca la curiosità di questo sabato in curiosita.csv")
     if arg.weekend or giorno.weekday() == 3:
         giovedi = giorno + timedelta(days=(3 - giorno.weekday()) % 7)
         for testo in (bozza_weekend(giovedi, eventi),
